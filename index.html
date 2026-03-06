@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+  />
+  <title>Desenho</title>
+
+  <style>
+    :root {
+      --toolbar-h: 78px;
+      --bg: #ffffff;
+      --panel: #f3f4f6;
+      --panel-border: #d1d5db;
+      --text: #111827;
+      --selected-bg: #dbeafe;
+      --selected-border: #60a5fa;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+      --canvas-top: calc(var(--toolbar-h) + env(safe-area-inset-top, 0px));
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      touch-action: none;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+    }
+
+    body {
+      position: fixed;
+      inset: 0;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    #app.toolbar-hidden {
+      --canvas-top: 0px;
+    }
+
+    #toolbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--toolbar-h);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 10px calc(10px + env(safe-area-inset-top, 0px)) 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--panel-border);
+      box-shadow: var(--shadow);
+      z-index: 20;
+      overflow-x: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-x;
+      scrollbar-width: none;
+      transition: transform 0.18s ease;
+    }
+
+    #toolbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    #app.toolbar-hidden #toolbar {
+      transform: translateY(calc(-100% - 4px));
+    }
+
+    #toolbar-handle {
+      position: fixed;
+      top: calc(8px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: 78px;
+      height: 28px;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.96);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+      z-index: 25;
+      font-size: 18px;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    #app.toolbar-hidden #toolbar-handle {
+      display: inline-flex;
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn,
+    .color-btn,
+    .size-btn {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      border-radius: 16px;
+      min-width: 54px;
+      width: 54px;
+      height: 54px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+    }
+
+    .icon-btn.selected,
+    .color-btn.selected,
+    .size-btn.selected {
+      background: var(--selected-bg);
+      border-color: var(--selected-border);
+      box-shadow: inset 0 0 0 2px #93c5fd;
+    }
+
+    .icon-btn:disabled,
+    .color-btn:disabled,
+    .size-btn:disabled {
+      opacity: 0.42;
+    }
+
+    .icon-btn svg,
+    .size-btn svg,
+    .confirm-icon-btn svg {
+      width: 26px;
+      height: 26px;
+      display: block;
+    }
+
+    .text-icon {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .color-btn {
+      border-radius: 999px;
+      position: relative;
+    }
+
+    .color-btn::after {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      border-radius: 999px;
+      background: var(--swatch, #000);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15) inset;
+    }
+
+    #canvas {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: var(--canvas-top);
+      bottom: 0;
+      width: 100%;
+      height: calc(100% - var(--canvas-top));
+      display: block;
+      background: #fff;
+      touch-action: none;
+      z-index: 1;
+      transition: top 0.18s ease, height 0.18s ease;
+    }
+
+    #confirm-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.38);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 40;
+      touch-action: none;
+    }
+
+    #confirm-overlay.show {
+      display: flex;
+    }
+
+    .confirm-card {
+      width: min(92vw, 340px);
+      background: #fff;
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+      text-align: center;
+    }
+
+    .confirm-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    .confirm-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    .confirm-icon-btn {
+      flex: 1;
+      min-width: 0;
+      height: 58px;
+      border: 1px solid #cbd5e1;
+      border-radius: 16px;
+      background: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .confirm-icon-btn.confirm-yes {
+      background: #dcfce7;
+      border-color: #86efac;
+    }
+
+    .confirm-icon-btn.confirm-no {
+      background: #fee2e2;
+      border-color: #fecaca;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="toolbar">
+      <div class="tool-group">
+        <button type="button" class="icon-btn" id="lock-btn" aria-label="Travar ferramentas" title="Travar ferramentas">
+          <span id="lock-icon" class="text-icon">🔓</span>
+        </button>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" class="icon-btn selected tool-btn" data-tool="brush" aria-label="Pincel" title="Pincel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 5.5l4 4"></path>
+            <path d="M12.2 7.8l4 4"></path>
+            <path d="M4 20c2.2.4 4.4-.2 5.9-1.8l8.7-8.7a1.7 1.7 0 0 0 0-2.4l-1.7-1.7a1.7 1.7 0 0 0-2.4 0L5.8 14.1C4.2 15.7 3.6 17.9 4 20z"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn tool-btn" data-tool="eraser" aria-label="Borracha" title="Borracha">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 16.5L10.5 10l5.5 5.5-3.3 3.3H7.3L4 16.5z"></path>
+            <path d="M10.5 10l2.2-2.2a2 2 0 0 1 2.8 0l3.3 3.3a2 2 0 0 1 0 2.8L16 16.5"></path>
+            <path d="M13 18.8h7"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn tool-btn" data-tool="bucket" aria-label="Balde de tinta" title="Balde de tinta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 7h8"></path>
+            <path d="M7 7l1.2 10h7.6L17 7"></path>
+            <path d="M9.5 7V5.5A2.5 2.5 0 0 1 12 3a2.5 2.5 0 0 1 2.5 2.5V7"></path>
+            <path d="M19 13.2c1.2 1.3 1.8 2.2 1.8 3.1a1.8 1.8 0 1 1-3.6 0c0-.9.6-1.8 1.8-3.1z" fill="currentColor" stroke="none"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" class="size-btn" data-size="4" aria-label="Traço fino" title="Traço fino">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" fill="currentColor"></circle>
+          </svg>
+        </button>
+
+        <button type="button" class="size-btn selected" data-size="8" aria-label="Traço médio" title="Traço médio">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="5" fill="currentColor"></circle>
+          </svg>
+        </button>
+
+        <button type="button" class="size-btn" data-size="16" aria-label="Traço grosso" title="Traço grosso">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="7.5" fill="currentColor"></circle>
+          </svg>
+        </button>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" class="color-btn selected" data-color="#111111" style="--swatch:#111111" aria-label="Preto" title="Preto"></button>
+        <button type="button" class="color-btn" data-color="#ef4444" style="--swatch:#ef4444" aria-label="Vermelho" title="Vermelho"></button>
+        <button type="button" class="color-btn" data-color="#2563eb" style="--swatch:#2563eb" aria-label="Azul" title="Azul"></button>
+        <button type="button" class="color-btn" data-color="#16a34a" style="--swatch:#16a34a" aria-label="Verde" title="Verde"></button>
+        <button type="button" class="color-btn" data-color="#f59e0b" style="--swatch:#f59e0b" aria-label="Amarelo" title="Amarelo"></button>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" class="icon-btn" id="undo-btn" aria-label="Desfazer" title="Desfazer">
+          <span class="text-icon">↶</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="clear-btn" aria-label="Limpar" title="Limpar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7h16"></path>
+            <path d="M9 7V5.8A1.8 1.8 0 0 1 10.8 4h2.4A1.8 1.8 0 0 1 15 5.8V7"></path>
+            <path d="M7 7l.8 11a2 2 0 0 0 2 1.8h4.4a2 2 0 0 0 2-1.8L17 7"></path>
+            <path d="M10 11v5"></path>
+            <path d="M14 11v5"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="save-btn" aria-label="Salvar" title="Salvar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 4h10l4 4v11a1.8 1.8 0 0 1-1.8 1.8H7.8A1.8 1.8 0 0 1 6 19V4z"></path>
+            <path d="M9 4v5h6V4"></path>
+            <path d="M9 20v-5h6v5"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <button type="button" id="toolbar-handle" aria-label="Mostrar ferramentas" title="Mostrar ferramentas">⌄</button>
+
+    <canvas id="canvas"></canvas>
+
+    <div id="confirm-overlay" aria-hidden="true">
+      <div class="confirm-card">
+        <div class="confirm-title">Limpar o desenho?</div>
+        <div class="confirm-actions">
+          <button type="button" id="cancel-clear" class="confirm-icon-btn confirm-no" aria-label="Cancelar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 6l12 12"></path>
+              <path d="M18 6L6 18"></path>
+            </svg>
+          </button>
+          <button type="button" id="confirm-clear" class="confirm-icon-btn confirm-yes" aria-label="Confirmar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12l4.2 4.2L19 6.5"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const app = document.getElementById("app");
+      const canvas = document.getElementById("canvas");
+      let ctx = canvas.getContext("2d", { alpha: false });
+
+      const confirmOverlay = document.getElementById("confirm-overlay");
+      const confirmClearBtn = document.getElementById("confirm-clear");
+      const cancelClearBtn = document.getElementById("cancel-clear");
+      const clearBtn = document.getElementById("clear-btn");
+      const saveBtn = document.getElementById("save-btn");
+      const undoBtn = document.getElementById("undo-btn");
+      const lockBtn = document.getElementById("lock-btn");
+      const lockIcon = document.getElementById("lock-icon");
+      const toolbarHandle = document.getElementById("toolbar-handle");
+
+      const toolButtons = [...document.querySelectorAll(".tool-btn")];
+      const sizeButtons = [...document.querySelectorAll(".size-btn")];
+      const colorButtons = [...document.querySelectorAll(".color-btn")];
+      const lockableButtons = [
+        ...toolButtons,
+        ...sizeButtons,
+        ...colorButtons,
+        undoBtn,
+        clearBtn,
+        saveBtn
+      ];
+
+      const BACKGROUND_COLOR = "#ffffff";
+      const HISTORY_LIMIT = 20;
+      const FILL_TOLERANCE = 28;
+      const TOOLBAR_AUTOHIDE_MS = 2600;
+      const LOCK_HOLD_MS = 900;
+
+      const EDGE_ZONE_PX = 34;
+      const MIN_DIRECT_DISTANCE = 6;
+      const MIN_TOTAL_DISTANCE = 8;
+      const STRONG_INTENT_DISTANCE = 14;
+      const DECISION_WINDOW_MS = 90;
+      const SINGLE_POINTER_EARLY_MS = 30;
+      const SCORE_MARGIN = 4;
+      const MIN_POINT_GAP = 0.6;
+      const TAP_MAX_DISTANCE = 8;
+      const TAP_MAX_DURATION_MS = 320;
+
+      let cssWidth = 0;
+      let cssHeight = 0;
+      let dpr = 1;
+
+      let currentTool = "brush";
+      let currentColor = "#111111";
+      let currentSize = 8;
+
+      const pointers = new Map();
+      let activePointerId = null;
+      let resizeRaf = 0;
+
+      const historyStack = [];
+
+      let toolbarVisible = true;
+      let toolbarLocked = false;
+      let toolbarAutoHideTimer = 0;
+      let lockHoldTimer = 0;
+      let lockHoldTriggered = false;
+
+      function preventGestureDefaults() {
+        document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+        document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+        document.addEventListener("gestureend", (e) => e.preventDefault(), { passive: false });
+        document.addEventListener("contextmenu", (e) => e.preventDefault());
+        document.addEventListener("dragstart", (e) => e.preventDefault());
+      }
+
+      function setBrushStyle(tool = currentTool) {
+        const color = tool === "eraser" ? BACKGROUND_COLOR : currentColor;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = currentSize;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+      }
+
+      function fillBackground() {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = BACKGROUND_COLOR;
+        ctx.fillRect(0, 0, cssWidth, cssHeight);
+        ctx.restore();
+      }
+
+      function createSnapshot() {
+        if (!canvas.width || !canvas.height) return null;
+        const temp = document.createElement("canvas");
+        temp.width = canvas.width;
+        temp.height = canvas.height;
+        const tempCtx = temp.getContext("2d", { alpha: false });
+        tempCtx.drawImage(canvas, 0, 0);
+        return temp;
+      }
+
+      function pushHistorySnapshot() {
+        const snapshot = createSnapshot();
+        if (!snapshot) return;
+        historyStack.push(snapshot);
+        if (historyStack.length > HISTORY_LIMIT) {
+          historyStack.shift();
+        }
+        updateUndoState();
+      }
+
+      function restoreSnapshot(snapshot) {
+        if (!snapshot) return;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(snapshot, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+
+      function undoLast() {
+        if (!historyStack.length || toolbarLocked) return;
+        const snapshot = historyStack.pop();
+        restoreSnapshot(snapshot);
+        updateUndoState();
+        cancelActiveDrawing();
+        resetToolbarAutoHideTimer();
+      }
+
+      function updateUndoState() {
+        undoBtn.disabled = toolbarLocked || historyStack.length === 0;
+        undoBtn.style.opacity = undoBtn.disabled ? "0.42" : "1";
+      }
+
+      function resizeCanvas({ preserve = true } = {}) {
+        const snapshot = preserve ? createSnapshot() : null;
+        const rect = canvas.getBoundingClientRect();
+
+        cssWidth = Math.max(1, Math.round(rect.width));
+        cssHeight = Math.max(1, Math.round(rect.height));
+        dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2.5));
+
+        canvas.width = Math.round(cssWidth * dpr);
+        canvas.height = Math.round(cssHeight * dpr);
+
+        ctx = canvas.getContext("2d", { alpha: false });
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        setBrushStyle();
+
+        if (snapshot) {
+          restoreSnapshot(snapshot);
+        } else {
+          fillBackground();
+        }
+
+        cancelActiveDrawing();
+      }
+
+      function scheduleResize() {
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          resizeCanvas({ preserve: true });
+        });
+      }
+
+      function clearSurface() {
+        if (toolbarLocked) return;
+        pushHistorySnapshot();
+        fillBackground();
+        cancelActiveDrawing();
+      }
+
+      function showClearConfirm() {
+        if (toolbarLocked) return;
+        confirmOverlay.classList.add("show");
+        confirmOverlay.setAttribute("aria-hidden", "false");
+        clearTimeout(toolbarAutoHideTimer);
+      }
+
+      function hideClearConfirm() {
+        confirmOverlay.classList.remove("show");
+        confirmOverlay.setAttribute("aria-hidden", "true");
+        resetToolbarAutoHideTimer();
+      }
+
+      function updateSelectedButtons() {
+        toolButtons.forEach((btn) => {
+          btn.classList.toggle("selected", btn.dataset.tool === currentTool);
+        });
+
+        sizeButtons.forEach((btn) => {
+          btn.classList.toggle("selected", Number(btn.dataset.size) === currentSize);
+        });
+
+        colorButtons.forEach((btn) => {
+          btn.classList.toggle("selected", btn.dataset.color === currentColor);
+        });
+      }
+
+      function updateLockState() {
+        lockIcon.textContent = toolbarLocked ? "🔒" : "🔓";
+        lockBtn.title = toolbarLocked ? "Segure para destravar" : "Travar ferramentas";
+        lockBtn.setAttribute("aria-label", toolbarLocked ? "Segure para destravar" : "Travar ferramentas");
+
+        lockableButtons.forEach((btn) => {
+          btn.disabled = toolbarLocked;
+        });
+
+        updateUndoState();
+      }
+
+      function setTool(tool) {
+        if (toolbarLocked) return;
+        currentTool = tool;
+        updateSelectedButtons();
+        resetToolbarAutoHideTimer();
+      }
+
+      function setSize(size) {
+        if (toolbarLocked) return;
+        currentSize = size;
+        updateSelectedButtons();
+        resetToolbarAutoHideTimer();
+      }
+
+      function setColor(color) {
+        if (toolbarLocked) return;
+        currentColor = color;
+        updateSelectedButtons();
+        resetToolbarAutoHideTimer();
+      }
+
+      function getCanvasPointFromEvent(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top
+        };
+      }
+
+      function distance(a, b) {
+        return Math.hypot(b.x - a.x, b.y - a.y);
+      }
+
+      function midpoint(a, b) {
+        return {
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2
+        };
+      }
+
+      function nearEdge(point) {
+        return (
+          point.x <= EDGE_ZONE_PX ||
+          point.y <= EDGE_ZONE_PX ||
+          point.x >= cssWidth - EDGE_ZONE_PX ||
+          point.y >= cssHeight - EDGE_ZONE_PX
+        );
+      }
+
+      function createPointerState(e) {
+        const point = getCanvasPointFromEvent(e);
+        return {
+          id: e.pointerId,
+          startTime: performance.now(),
+          start: point,
+          last: point,
+          points: [point],
+          totalDistance: 0,
+          directDistance: 0,
+          velocity: 0,
+          edgePenalty: nearEdge(point) ? 10 : 0,
+          chosen: false,
+          historyCaptured: false,
+          hadCompetition: pointers.size > 0,
+          toolAtDown: currentTool
+        };
+      }
+
+      function addPointToState(state, point) {
+        const lastPoint = state.points[state.points.length - 1];
+        const step = distance(lastPoint, point);
+
+        if (step < MIN_POINT_GAP) return false;
+
+        state.totalDistance += step;
+        state.last = point;
+        state.directDistance = distance(state.start, point);
+        const age = Math.max(1, performance.now() - state.startTime);
+        state.velocity = state.totalDistance / age;
+        state.points.push(point);
+        return true;
+      }
+
+      function evaluatePointerScore(state) {
+        return (
+          state.directDistance * 1.6 +
+          state.totalDistance * 0.4 +
+          Math.min(12, state.velocity * 30) -
+          state.edgePenalty
+        );
+      }
+
+      function chooseActivePointer() {
+        const now = performance.now();
+
+        const eligible = [...pointers.values()]
+          .map((state) => ({
+            state,
+            age: now - state.startTime,
+            score: evaluatePointerScore(state)
+          }))
+          .filter(({ state }) =>
+            state.directDistance >= MIN_DIRECT_DISTANCE ||
+            state.totalDistance >= MIN_TOTAL_DISTANCE
+          )
+          .sort((a, b) => b.score - a.score);
+
+        if (!eligible.length) return null;
+
+        const top = eligible[0];
+        const second = eligible[1] || null;
+
+        if (top.state.directDistance >= STRONG_INTENT_DISTANCE) {
+          return top.state.id;
+        }
+
+        if (
+          eligible.length === 1 &&
+          top.age >= SINGLE_POINTER_EARLY_MS &&
+          top.state.directDistance >= MIN_DIRECT_DISTANCE
+        ) {
+          return top.state.id;
+        }
+
+        const enoughObservation = eligible.some((entry) => entry.age >= DECISION_WINDOW_MS);
+
+        if (
+          enoughObservation &&
+          (
+            !second ||
+            (top.score - second.score) >= SCORE_MARGIN ||
+            top.state.directDistance >= second.state.directDistance + 4
+          )
+        ) {
+          return top.state.id;
+        }
+
+        return null;
+      }
+
+      function drawDot(point, tool = currentTool) {
+        ctx.save();
+        setBrushStyle(tool);
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, Math.max(1.5, currentSize / 2), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawBufferedPath(points, tool = currentTool) {
+        if (!points.length) return;
+
+        if (points.length === 1) {
+          drawDot(points[0], tool);
+          return;
+        }
+
+        ctx.save();
+        setBrushStyle(tool);
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+
+        if (points.length === 2) {
+          ctx.lineTo(points[1].x, points[1].y);
+        } else {
+          for (let i = 1; i < points.length - 1; i++) {
+            const mid = midpoint(points[i], points[i + 1]);
+            ctx.quadraticCurveTo(points[i].x, points[i].y, mid.x, mid.y);
+          }
+          const last = points[points.length - 1];
+          ctx.lineTo(last.x, last.y);
+        }
+
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawLatestSegment(points, tool = currentTool) {
+        const count = points.length;
+        if (count < 2) return;
+
+        ctx.save();
+        setBrushStyle(tool);
+
+        if (count === 2) {
+          ctx.beginPath();
+          ctx.moveTo(points[0].x, points[0].y);
+          ctx.lineTo(points[1].x, points[1].y);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        const p0 = points[count - 3];
+        const p1 = points[count - 2];
+        const p2 = points[count - 1];
+        const m1 = midpoint(p0, p1);
+        const m2 = midpoint(p1, p2);
+
+        ctx.beginPath();
+        ctx.moveTo(m1.x, m1.y);
+        ctx.quadraticCurveTo(p1.x, p1.y, m2.x, m2.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function activatePointer(pointerId) {
+        activePointerId = pointerId;
+        const state = pointers.get(pointerId);
+        if (!state) return;
+
+        state.chosen = true;
+
+        if ((state.toolAtDown === "brush" || state.toolAtDown === "eraser") && !state.historyCaptured) {
+          pushHistorySnapshot();
+          state.historyCaptured = true;
+        }
+
+        drawBufferedPath(state.points, state.toolAtDown);
+      }
+
+      function cancelActiveDrawing() {
+        activePointerId = null;
+        pointers.clear();
+      }
+
+      function formatFileName() {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        return `desenho-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}.png`;
+      }
+
+      function saveImage() {
+        if (toolbarLocked) return;
+
+        const download = (url) => {
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = formatFileName();
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        };
+
+        if (canvas.toBlob) {
+          canvas.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            download(url);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+          }, "image/png");
+          return;
+        }
+
+        const dataUrl = canvas.toDataURL("image/png");
+        download(dataUrl);
+      }
+
+      function hexToRgb(hex) {
+        const clean = hex.replace("#", "");
+        const value = clean.length === 3
+          ? clean.split("").map((c) => c + c).join("")
+          : clean;
+
+        const num = parseInt(value, 16);
+        return {
+          r: (num >> 16) & 255,
+          g: (num >> 8) & 255,
+          b: num & 255
+        };
+      }
+
+      function colorDistance(data, index, color) {
+        const dr = data[index] - color.r;
+        const dg = data[index + 1] - color.g;
+        const db = data[index + 2] - color.b;
+        return Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db));
+      }
+
+      function sameColor(data, index, color, tolerance = 0) {
+        return colorDistance(data, index, color) <= tolerance;
+      }
+
+      function setPixel(data, index, color) {
+        data[index] = color.r;
+        data[index + 1] = color.g;
+        data[index + 2] = color.b;
+        data[index + 3] = 255;
+      }
+
+      function floodFillAt(cssPoint) {
+        const px = Math.max(0, Math.min(canvas.width - 1, Math.floor(cssPoint.x * dpr)));
+        const py = Math.max(0, Math.min(canvas.height - 1, Math.floor(cssPoint.y * dpr)));
+
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = image.data;
+        const width = image.width;
+        const height = image.height;
+
+        const startIndex = (py * width + px) * 4;
+        const target = {
+          r: data[startIndex],
+          g: data[startIndex + 1],
+          b: data[startIndex + 2]
+        };
+
+        const fill = hexToRgb(currentColor);
+
+        if (
+          Math.abs(target.r - fill.r) <= FILL_TOLERANCE &&
+          Math.abs(target.g - fill.g) <= FILL_TOLERANCE &&
+          Math.abs(target.b - fill.b) <= FILL_TOLERANCE
+        ) {
+          return false;
+        }
+
+        const stack = [[px, py]];
+
+        while (stack.length) {
+          const [sx, sy] = stack.pop();
+          const y = sy;
+
+          let left = sx;
+          while (left >= 0 && sameColor(data, (y * width + left) * 4, target, FILL_TOLERANCE)) {
+            left--;
+          }
+          left++;
+
+          let right = sx;
+          while (right < width && sameColor(data, (y * width + right) * 4, target, FILL_TOLERANCE)) {
+            right++;
+          }
+          right--;
+
+          let spanUp = false;
+          let spanDown = false;
+
+          for (let i = left; i <= right; i++) {
+            const idx = (y * width + i) * 4;
+            setPixel(data, idx, fill);
+
+            if (y > 0) {
+              const upIdx = ((y - 1) * width + i) * 4;
+              const matchUp = sameColor(data, upIdx, target, FILL_TOLERANCE);
+              if (matchUp && !spanUp) {
+                stack.push([i, y - 1]);
+                spanUp = true;
+              } else if (!matchUp) {
+                spanUp = false;
+              }
+            }
+
+            if (y < height - 1) {
+              const downIdx = ((y + 1) * width + i) * 4;
+              const matchDown = sameColor(data, downIdx, target, FILL_TOLERANCE);
+              if (matchDown && !spanDown) {
+                stack.push([i, y + 1]);
+                spanDown = true;
+              } else if (!matchDown) {
+                spanDown = false;
+              }
+            }
+          }
+        }
+
+        ctx.putImageData(image, 0, 0);
+        return true;
+      }
+
+      function setToolbarVisible(visible) {
+        toolbarVisible = visible;
+        app.classList.toggle("toolbar-hidden", !visible);
+        requestAnimationFrame(() => resizeCanvas({ preserve: true }));
+        if (visible) {
+          resetToolbarAutoHideTimer();
+        } else {
+          clearTimeout(toolbarAutoHideTimer);
+        }
+      }
+
+      function resetToolbarAutoHideTimer() {
+        clearTimeout(toolbarAutoHideTimer);
+        if (confirmOverlay.classList.contains("show")) return;
+        if (!toolbarVisible) return;
+
+        toolbarAutoHideTimer = setTimeout(() => {
+          setToolbarVisible(false);
+        }, TOOLBAR_AUTOHIDE_MS);
+      }
+
+      function lockToolbar() {
+        toolbarLocked = true;
+        updateLockState();
+        resetToolbarAutoHideTimer();
+      }
+
+      function unlockToolbar() {
+        toolbarLocked = false;
+        updateLockState();
+        setToolbarVisible(true);
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+
+        e.preventDefault();
+
+        if (toolbarVisible) {
+          resetToolbarAutoHideTimer();
+        }
+
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+
+        pointers.set(e.pointerId, createPointerState(e));
+      }, { passive: false });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!pointers.has(e.pointerId)) return;
+
+        e.preventDefault();
+
+        const state = pointers.get(e.pointerId);
+        const point = getCanvasPointFromEvent(e);
+        const changed = addPointToState(state, point);
+
+        if (!changed) return;
+
+        if ((state.toolAtDown === "brush" || state.toolAtDown === "eraser") && activePointerId === null) {
+          const chosenId = chooseActivePointer();
+          if (chosenId !== null) {
+            activatePointer(chosenId);
+          }
+        }
+
+        if (activePointerId === e.pointerId && (state.toolAtDown === "brush" || state.toolAtDown === "eraser")) {
+          drawLatestSegment(state.points, state.toolAtDown);
+        }
+      }, { passive: false });
+
+      function endPointer(e) {
+        if (!pointers.has(e.pointerId)) return;
+
+        const state = pointers.get(e.pointerId);
+        const age = performance.now() - state.startTime;
+
+        if (
+          (state.toolAtDown === "brush" || state.toolAtDown === "eraser") &&
+          !state.chosen &&
+          !state.hadCompetition &&
+          state.directDistance <= TAP_MAX_DISTANCE &&
+          state.totalDistance <= TAP_MAX_DISTANCE &&
+          age <= TAP_MAX_DURATION_MS
+        ) {
+          pushHistorySnapshot();
+          drawDot(state.start, state.toolAtDown);
+        }
+
+        if (
+          state.toolAtDown === "bucket" &&
+          !state.hadCompetition &&
+          state.directDistance <= TAP_MAX_DISTANCE &&
+          state.totalDistance <= TAP_MAX_DISTANCE &&
+          age <= TAP_MAX_DURATION_MS
+        ) {
+          pushHistorySnapshot();
+          const changed = floodFillAt(state.start);
+          if (!changed) {
+            historyStack.pop();
+            updateUndoState();
+          }
+        }
+
+        pointers.delete(e.pointerId);
+
+        if (activePointerId === e.pointerId) {
+          activePointerId = null;
+        }
+      }
+
+      canvas.addEventListener("pointerup", endPointer, { passive: false });
+      canvas.addEventListener("pointercancel", endPointer, { passive: false });
+
+      clearBtn.addEventListener("click", showClearConfirm);
+
+      confirmClearBtn.addEventListener("click", () => {
+        hideClearConfirm();
+        clearSurface();
+      });
+
+      cancelClearBtn.addEventListener("click", hideClearConfirm);
+
+      confirmOverlay.addEventListener("click", (e) => {
+        if (e.target === confirmOverlay) hideClearConfirm();
+      });
+
+      saveBtn.addEventListener("click", saveImage);
+      undoBtn.addEventListener("click", undoLast);
+
+      toolButtons.forEach((btn) => {
+        btn.addEventListener("click", () => setTool(btn.dataset.tool));
+      });
+
+      sizeButtons.forEach((btn) => {
+        btn.addEventListener("click", () => setSize(Number(btn.dataset.size)));
+      });
+
+      colorButtons.forEach((btn) => {
+        btn.addEventListener("click", () => setColor(btn.dataset.color));
+      });
+
+      toolbarHandle.addEventListener("click", () => {
+        setToolbarVisible(true);
+      });
+
+      lockBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        clearTimeout(lockHoldTimer);
+        lockHoldTriggered = false;
+
+        if (toolbarLocked) {
+          lockHoldTimer = setTimeout(() => {
+            lockHoldTriggered = true;
+            unlockToolbar();
+          }, LOCK_HOLD_MS);
+        }
+      }, { passive: false });
+
+      function clearLockHold() {
+        clearTimeout(lockHoldTimer);
+      }
+
+      lockBtn.addEventListener("pointerup", clearLockHold);
+      lockBtn.addEventListener("pointercancel", clearLockHold);
+      lockBtn.addEventListener("pointerleave", clearLockHold);
+
+      lockBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (toolbarLocked) {
+          if (!lockHoldTriggered) return;
+          lockHoldTriggered = false;
+          return;
+        }
+        lockToolbar();
+      });
+
+      document.getElementById("toolbar").addEventListener("pointerdown", () => {
+        if (toolbarVisible) resetToolbarAutoHideTimer();
+      });
+
+      window.addEventListener("resize", scheduleResize);
+      window.addEventListener("orientationchange", scheduleResize);
+
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", scheduleResize);
+      }
+
+      preventGestureDefaults();
+      updateSelectedButtons();
+      updateLockState();
+      resizeCanvas({ preserve: false });
+      updateUndoState();
+      resetToolbarAutoHideTimer();
+    })();
+  </script>
+</body>
+</html>
